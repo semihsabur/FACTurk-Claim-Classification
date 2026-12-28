@@ -1,0 +1,333 @@
+﻿# FACTurk ve Kanıt V3
++ Ekip teknik rehberi  /  21 Aralık 2026  /  V4 deney kaydı
+## 01   Projenin amacı ve teslim edilecek çalışma
+Bir iddia metninden doğrulama kuruluşunun verdiği etiketi tahmin edebilir miyiz? İkinci sorumuz daha zor. Sistem kararını gerekçelendiren bir kaynak cümlesi bulabiliyor mu? İlk soruyu denetimli sınıflandırma, ikincisini bilgi erişimi ve metinsel çıkarım deneyleriyle ele aldık.
++ Bir dakikalık ekip özeti
+15.766 kayıttan 10.362 kullanılabilir iddia elde ettik. Aynı 1.543 test örneğinde dört yöntemi karşılaştırdık. En yüksek makro F1 puanını %64,58 ile BERTurk aldı. Doğru etiketli 74 örnekten 27’sini buldu. Ayrı bir deneyde Kanıt V3, 100 girdiden ikisinde karar verdi. Etiketler tuttu ancak iki gerekçe de ilgisizdi.
++ Bu belgenin kullanımı
+02-04   Araçlar, sürümler, kurulum ve bir iddianın veri kümesine girişi.
+05-08   Naive Bayes, SVM, BERTurk eğitimi, eşik seçimi ve sonuçların hesabı.
+09-12   Kural sistemi, kaynak arama, mDeBERTa, Qwen ve hataların incelenmesi.
+13-14   Colab uygulaması, dosyalar ve sonuçları bağımsız kontrol etme.
+15-17   V5 önerisi, insan denetimi, takvim, görevler ve sunum hazırlığı.
+18   Model ve veri bağlantıları, deney kimliği ve kaynaklar.
++ Kapsam
+Bu rehber projenin ekip içi teknik kaydıdır. Ders için teslim edilecek belge Haber/Rapor.pdf adlı bilimsel bildiridir. Duyuruda grup büyüklüğü 2-4 kişi, son teslim 31 Aralık ve teslim kanalı Google Classroom olarak belirtilmiştir. Belirli bir konferans şablonu zorunlu tutulmamıştır.
+Kodların yanında kaynak dosyayı ya da örneğin amacını belirttik. Kısaltılmış parçalar ilgili defterin değişkenlerine dayanır. 15-17. sayfalardaki yeni deneyler öneridir. Sonuçları henüz ölçülmedi.
+---
+## 02   Neden Google Colab kullandık?
+Colab, Python kodunu tarayıcıdan hücreler halinde çalıştırdığımız uzak bir çalışma ortamıdır. .ipynb dosyası kod, açıklama ve kaydedilmiş hücre çıktılarını taşıyabilir. Model ağırlıkları ayrı dosyalardır. Bir arkadaşımıza yalnızca defteri göndermek eğitilmiş modeli de gönderdiğimiz anlamına gelmez.
++ İş yükünü nasıl paylaştırdık?
+Yerel Windows ortamında Python ile CSV işleme, kural deneyleri ve küçük testleri yürüttük. Eğitimde büyük matris işlemleri için Colab oturumundaki NVIDIA Tesla T4’ü kullandık. GPU, bir gruptaki çok sayıda belirteç üzerinde paralel işlem yapar. Vikipedi bağlantısı kesildiğinde GPU’yu değiştirmek aramayı düzeltmez.
+V2 eğitimi CUDA ister. V4 uygun cihaz yoksa CPU kullanabilir. CPU üzerinde metin modellerinin çıkarımı daha uzun sürebilir. T4’ün her oturumda atanacağı varsayılmamalı. Gerçek deneyde kaydedilen cihaz Tesla T4’tü.
++ Colab hücresi  /  ortamı doğrulama örneği
+>import platform, torch, transformers, sklearn
+>from pathlib import Path
+>print(platform.python_version(), torch.__version__)
+>print(transformers.__version__, sklearn.__version__)
+>device = "cuda" if torch.cuda.is_available() else "cpu"
+>print(torch.cuda.get_device_name(0) if device == "cuda" else device)
+V4 kaydı Python 3.13.18, PyTorch 2.14.1+cu130, Transformers 5.24.1 ve scikit-learn 1.6.1 gösteriyor. Bunlar deneyde gözlenen sürümlerdir. Yeniden çalıştırırken ortam değişmişse deney notuna yazın.
++ Geçici disk ve kalıcı kayıt
+/content çalışma alanı oturum bittiğinde kaybolabilir. Google Drive’a bağlanma amacımız tamamlanan eğitim turlarını saklamak ve tekrar eğitim maliyetinden kaçınmaktı. V4 sonuçları önce /content içine yazılır. ZIP’i ayrıca indirmek gerekir. Drive erişimi kişiseldir. Ekip içinde parola, erişim belirteci veya hesap paylaşmayın.
+---
+## 03   Sürümler ve yazılım mimarisi
++ Hangi dosya hangi soruyu çözüyor?
+Haber/haber.py ve FACTurk.ipynb ilk veri hazırlama ve model karşılaştırmasını içerir. Yerel Naive Bayes için Python standart kütüphanesi yeterlidir. Egit.cmd eğitim komutunu, Dene.cmd metin denemesini başlatır.
+FACTurk_v2.ipynb ve FACTurk_v2_1.ipynb eğitim akışının iki sürümüdür. Yeniden eğitim gerektiğinde V2.1 kullanılabilir. defter_v2.py defteri üretir. V2 kayıtları Drive içinde FACTurk_v2/tur_XX klasörlerinde tutulur.
+Kanit/Kanit_V3.ipynb tek iddia için kaynak, çıkarım ve isteğe bağlı açıklama sunar. Kanit/kanit.py karar mantığını içerir. FACTurk_V3 adlı ayrı defter yoktur. Kanit/Baslat.cmd yerel web uygulamasını açar.
+FACTurk_V4.ipynb toplu deney defteridir. v4.py bu defteri üretir. NB ve SVM yeniden eğitilir. BERTurk kayıtlı turdan okunur. Kanıt aşaması ayrı örneklemde çalışır. V4 ifadesi yeni bir BERT mimarisini göstermez.
++ İki ayrı veri akışı
+>claim -> temizleme -> gruplama -> egitim / dogrulama / test
+>test -> NB | SVM | BERTurk -> 0 veya 1 -> tahminler.csv
+>test -> 100 grup -> arama -> adaylar -> NLI -> karar veya cekimserlik
+>tek iddia -> V3 karari -> istege bagli Qwen aciklamasi
++ Kütüphane seçimi
+csv, re ve collections ile okuma, eşleştirme ve sayım yaptık. NumPy eşik karşılaştırmalarını, pandas satır ve tablo işlemlerini, Matplotlib grafikleri üstlendi. scikit-learn TF-IDF, LinearSVC ve ölçümleri sağladı. PyTorch tensörleri ve gradyanları yönetirken Transformers hazır ağırlıkları ve belirteç dönüştürücülerini yükledi. tqdm yalnızca ilerlemeyi gösterir.
+Defter üreticisini değiştirirseniz .ipynb dosyasını yeniden üretin. Yalnızca Colab içinde yapılan değişiklikler yerel üreticiye kendiliğinden geçmez.
+---
+## 04   FACTurk verisini nasıl hazırladık?
+FACTurk, doğrulama kuruluşlarının seçtiği iddiaları içerir. claim kısa metindir. normalised_rating alanında false değerini 0, true değerini 1 olarak kodladık. claim_id_lowconf olası tekrarları bir arada tutmaya yarar. Doğrulama raporunun metnini sınıflandırıcı girdisine eklemedik. Rapordaki sonuç hedef etiketi açığa çıkarabilirdi.
++ Haber/haber.py  /  clean fonksiyonunun açılmış biçimi
+>import re
+>def clean(s):
+>    s = s.translate(str.maketrans("Iİ", "ıi")).lower()
+>    s = re.sub(r"https?://\S+", " ", s)
+>    return " ".join(re.findall(r"\w+", s))
+>assert clean("İSTANBUL!  81") == "istanbul 81"
+Bu metin temizleme anahtarı tekrar kontrolü, NB ve SVM için kullanıldı. BERTurk’e ise saklanan asıl metin verildi. URL çıkarma ve noktalama kaybı bazı farklı metinleri aynı anahtara indirebilir.
++ Önce birleştir, sonra ayır
+Aynı temiz anahtar iki etiketi de taşıyorsa onu çıkardık. Tek etiketli tekrarlarda son metin örneğini tuttuk. Birleştir-bul algoritması aynı grup kimliğiyle bağlı satırları kümeler. A ile B bir kimlik üzerinden, B ile C başka bir kimlik üzerinden bağlıysa üçü aynı bölüme gider. Bu işlem anlamsal tekrarların tamamını yakalamaz.
+|Bölüm|Yanlış|Doğru|Toplam|Ort. kelime
+|Eğitim|6.840|441|7.281|11,89
+|Doğrulama|1.448|90|1.538|11,86
+|Test|1.469|74|1.543|11,84
+|Toplam|9.757|605|10.362|11,88
+15.766 ham satır ile son toplam arasındaki fark 5.404’tür. Arşiv her eleme nedeninin ayrı sayılarını içermiyor. Grup listesi 42 tohumuyla karıştırıldı ve yaklaşık %70, %15, %15 bölündü. Algoritma her bölümde iki sınıfı da arar. Grup boyutları farklı olduğu için kayıt oranları tam olarak bu yüzdeleri vermez.
+---
+## 05   Temel yöntemler ve özellik çıkarımı
++ Çoğunluk yöntemi neden gerekli?
+Eğitimde 6.840 yanlış ve 441 doğru etiketli örnek vardı. Sürekli 0 diyen sınıflandırıcı testte 1.469 / 1.543 = %95,20 doğruluğa ulaştı. Ancak tek bir doğru etiketli iddiayı bulamadı. Bu basit kontrol, genel doğruluk tek başına verilseydi ortaya çıkacak yanıltıcı tabloyu gösterir.
++ Naive Bayes  /  haber.py içindeki fit ve predict
+Kelime frekanslarını sınıf başına topladık. Bir sözcüğün görülmediği sınıfta sıfır olasılık sorununu önlemek için her sayaca bir ekledik. V sözlük büyüklüğü, N sınıftaki toplam kelime sayısı, c o sözcüğün sayısıdır. Eşit öncüllerle her kelimenin logaritmik katkısı aşağıdaki gibidir.
+>p1 = (c1 + 1) / (N1 + V)
+>p0 = (c0 + 1) / (N0 + V)
+>weight = math.log(p1 / p0)
+>score = sum(model[w] for w in clean(text).split() if w in model)
+>label = int(score > 0)
+Pozitif toplam doğru sınıfını seçer. Bilinmeyen sözcükler atlanır. Yerel predict tüm sözcükler bilinmiyorsa None döndürür. V4 bunu 0’a çevirir. Bu davranış eşit puanlarda çoğunluk yönünde karar üretir.
++ SVM  /  V4 defterinden kısaltılmış eğitim
+>from sklearn.pipeline import make_pipeline
+>from sklearn.feature_extraction.text import TfidfVectorizer
+>from sklearn.svm import LinearSVC
+>clf = make_pipeline(
+>    TfidfVectorizer(preprocessor=clean, ngram_range=(1,2), min_df=2),
+>    LinearSVC(C=0.1, class_weight="balanced", random_state=42))
+>clf.fit(X, Y)
+TF-IDF, çok sayıda belgede görülen sözcüklerin ağırlığını azaltır. İkililer “ithal etmiyor” gibi kısa bağlamları taşır. En az iki eğitim belgesinde görülen terimleri tuttuk. Doğrulama makro F1 sonuçları C=0,1 için %56,00, C=1 için %53,63 ve C=10 için %53,80 oldu. En küçük C seçildi. Vektörleştirici test verisine fit edilmedi.
+---
+## 06   BERTurk V2 eğitiminin içi
+dbmdz/bert-base-turkish-cased önceden eğitilmiş bir Türkçe dil modelidir. İki sınıflı çıktı katmanıyla ince ayar yaptık. Belirteç dönüştürücü kelimeleri alt parçalara böler. Uzunluk sınırı 96 belirteçtir. Bu sınır 96 kelimeye karşılık gelmez. Son kısımdaki bir olumsuzluk kesilirse bağlam kaybolabilir.
++ Dengesiz eğitim verisi
+Eğitimde her örneğe kendi sınıfının sayısının tersi kadar ağırlık verdik. Doğru etiketli bir örneğin tek çekilişteki ağırlığı yanlış etiketli bir örneğin yaklaşık 15,51 katıdır. Sınıfların toplam ağırlığı eşit olur. Geri koymalı çekiliş azınlık örneklerini tekrarlayabilir. Doğrulama ve testte bu işlem yapılmadı.
++ FACTurk_v2_1.ipynb  /  tur içindeki işlemler
+>counts = Counter(targets(train))
+>weights = [1 / counts[y] for _, y in train]
+>sampler = WeightedRandomSampler(weights, len(train), replacement=True)
+>loader = DataLoader(train, batch_size=8, sampler=sampler)
+>bert.train()
+>for x, y in loader:
+>    optimizer.zero_grad(set_to_none=True)
+>    logits = bert(**batch(x)).logits
+>    loss = F.cross_entropy(logits, y.cuda())
+>    loss.backward()
+>    torch.nn.utils.clip_grad_norm_(bert.parameters(), 1.)
+>    optimizer.step()
+batch değişken uzunlukları dolgu ile eşitler ve dikkat maskesini GPU’ya taşır. Model iki ham skor üretir. Çapraz entropi doğru etiketin düşük skor almasını cezalandırır. backward gradyanları hesaplar. Normu 1 ile sınırlandırdıktan sonra AdamW, 0,00002 öğrenme oranıyla ağırlıkları günceller.
+En çok beş tur planlandı. En iyi turdan sonra iki tur iyileşme olmazsa eğitim durur. Başlangıç tohumu 42, tur tohumu 42 + tur numarasıdır. V2’de değerlendirme grubu 16’dır. eval ve gradyansız kip, eğitimdeki rastgele kapatma ve türev hesaplarını devreden çıkarır.
+---
+## 07   Kayıt, karar eşiği ve model seçimi
+Her turda eğitim ve doğrulama kaybı, doğrulama makro F1, karar eşiği ve veri kimliği tamam.json içine yazılır. Model ve tokenizer aynı klasöre kaydedilir. Son optimizer.pt eğitim devamı içindir. Eski turdaki optimizer.pt temizlenebilir. Tamamlanmamış tur yeniden yürütülür.
++ V4 mantığı  /  veri uyumluluğunu kontrol etme
+>import hashlib, json
+>payload = json.dumps(parts, ensure_ascii=False).encode()
+>data_id = hashlib.sha256(payload).hexdigest()
+>valid = [h for h in history_records if h["data"] == data_id]
+>assert valid, "Uyumlu model kaydi bulunamadi"
+>winner = max(valid, key=lambda h: h["f1"])
+>threshold = winner["threshold"]
+history_records burada tamam.json sözlüklerini temsil eder. V4 gerçek uygulamasında klasörleri de taşır. Veri kimliği temizlenmiş ve sıralanmış bölümlere aittir. Veri ve sıra değişirse eski modelle yeni testi sessizce eşleştirmeyiz.
+|Tur|Eğitim kaybı|Val. kaybı|F1 (%)|Eşik
+|1|0,3529|0,5174|64,67|0,99
+|2|0,1018|1,0125|61,38|0,98
+|3|0,0585|0,5583|66,32|0,32
+|4|0,0322|0,6453|66,79|0,05
+|5|0,0308|0,6536|65,05|0,07
+V2, 0,01 ile 0,99 arasındaki eşikleri 0,01 aralıkla denedi. En yüksek doğrulama makro F1 seçildi. Eşitlikte 0,50’ye yakın eşik tercih edildi. Beşinci turda eğitim kaybı azalırken doğrulama makro F1 düştü. V4 bu yüzden dördüncü turu kullandı.
++ Çıkarımda kullanılan kural
+>probs = model(**x).logits.softmax(1)[:, 1]
+>predicted = (probs >= 0.05).long()
+Örneğin 0,08 skoru bu koşulda 1 üretir. Skoru olayın gerçek olma ihtimali olarak yorumlamıyoruz. Eğitimdeki örnekleme ve değişken eşikler ayrıca kalibrasyon incelemesi gerektirir.
+---
+## 08   Sonuçları elle nasıl doğrularız?
+Pozitif sınıf doğru etiketidir. TN yanlışın yanlış, FP yanlışın doğru, FN doğrunun yanlış, TP doğrunun doğru tahmin edildiği örnek sayısıdır. Aşağıdaki sayılar tahminler.csv satırlarından yeniden hesaplandı.
+|Yöntem|TN|FP|FN|TP
+|Çoğunluk|1.469|0|74|0
+|Naive Bayes|1.431|38|66|8
+|SVM|1.347|122|47|27
+|BERTurk|1.406|63|47|27
++ BERTurk örneği  /  çalıştırılabilir Python
+>tn, fp, fn, tp = 1406, 63, 47, 27
+>accuracy = (tn + tp) / (tn + fp + fn + tp)
+>precision = tp / (tp + fp)
+>recall = tp / (tp + fn)
+>f1_true = 2 * tp / (2 * tp + fp + fn)
+>f1_false = 2 * tn / (2 * tn + fp + fn)
+>macro_f1 = (f1_true + f1_false) / 2
+>print(accuracy, precision, recall, f1_true, macro_f1)
+BERTurk’ün doğru dediği 90 iddianın 27’si doğru etiketliydi. Pozitif kesinlik %30,00, duyarlılık %36,49 ve pozitif F1 %32,93’tür. Makro ölçüler her sınıf için ayrı hesaplanan değeri eşit ağırlıkla ortalar. Bu yüzden tablodaki makro kesinlik %30’dan farklıdır.
+|Yöntem|Doğruluk|Makro P|Makro R|Makro F1
+|Çoğunluk|%95,20|%47,60|%50,00|%48,77
+|Naive Bayes|%93,26|%56,49|%54,11|%54,91
+|SVM|%89,05|%57,37|%64,09|%59,16
+|BERTurk|%92,87|%63,38|%66,10|%64,58
+P kesinlik, R duyarlılıktır. Hiç örnek seçilmeyen sınıfta zero_division=0 kullanıldı. İddia başına ortalama toplu tahmin süreleri NB 0,11 ms, SVM 0,55 ms, BERTurk 3,13 ms oldu. Bu ölçümler eğitim ve yükleme süresini içermez.
+---
+## 09   Kanıt V3 ve yerel uygulama
++ Sistemin giriş ve çıkış sözleşmesi
+Haber/Kanit/kanit.py içindeki evaluate_claim, iddia metnini, çevrimiçi arama seçimini ve isteğe bağlı çıkarım fonksiyonunu alır. Kenar boşluklarını temizledikten sonra 5-400 karakter aralığını denetler. Dönen sözlükte status karar, detail gerekçe, sources aday kaynaklar, note ise bağlantı uyarısı içindir.
+>from kanit import evaluate_claim
+>r = evaluate_claim("Türkiye 81 ilden oluşmaktadır.", online=False)
+>print(r["status"], r["detail"])
+>for title, sentence, url in r["sources"]:
+>    print(title, sentence, url)
+Bu örneği Kanit klasöründe çalıştırın. norm Türkçe karakterleri sadeleştirir, kesme işaretlerini ve bazı noktalama işaretlerini kaldırır. exact bütün cümleyi düzenli ifadeyle sınar. İl sayısı 81 ile karşılaştırılır. Başkent örnekleri Ankara, İstanbul, İzmir ve Bursa ile sınırlıdır. Dil ve milli marş için kayıtlı cümlelerle doğrudan eşleşme vardır.
++ Kontrollü gösterim neden ayrı tutuldu?
+deney.py iki konuda dörder değer ve üçer cümle biçimi üretir. İlk iki kalıpta sekizer karar beklenen etiketlerle eşleşti. Üçüncü kalıpta sekiz kararsız sonuç çıktı. Kapsam 16/24 oldu. Şehir adını başa taşıyarak “Ankara Türkiye’nin başkentidir.” yazmak bile kuralı devre dışı bırakabildi.
+20 Aralık gösteriminde BERTurk’ün 81 il cümlesine verdiği doğru sınıfı skoru yaklaşık 0,0000127 idi. V3 aynı cümleyi önceden yazılmış bilgiyle destekledi. Bu örnekte mDeBERTa çalışmadı.
++ Tarayıcı arayüzünün sınırı
+Baslat.cmd, uygulama.py üzerinden yerel HTTP sunucusunu başlatır. GET / arayüzü verir. POST /check JSON gövdesini okur. Yerel sunucu evaluate_claim çağrısında NLI sağlamaz. Dolayısıyla doğrudan eşleşme dışındaki kaynaklar inceleme amacıyla listelenir. Colab defterinde ise mDeBERTa etkinleştirilebilir.
+---
+## 10   Arama ve aday cümle sıralaması
+Kural eşleşmezse dört yerel bilgi özeti aday havuzuna girer. online açıkken Türkçe Vikipedi arama uç noktasına iddia gönderilir. Arama en fazla dört sayfanın girişinden, sayfa başına 2.000 karaktere kadar metin ister. HTTP zaman aşımı 10 saniyedir. Yanıtı okuma sınırı 2.000.000 bayttır.
++ kanit.py  /  sözcük örtüşmesinin özeti
+>import re, math
+>def terms(s):
+>    words = re.findall(r"[a-z0-9]+", norm(s))
+>    return {w[:5] for w in words if len(w) > 1}
+>def similarity(q, sentence):
+>    a, b = terms(q), terms(sentence)
+>    return len(a & b) / math.sqrt(max(1, len(a) * len(b)))
+Sözcüğün ilk beş karakterini almak Türkçenin ek çeşitliliğinin bir kısmını azaltır. Ancak bu işlem gerçek bir kök çözümlemesi yapmaz. Kümeler, tekrar sayılarını ve sözcük sırasını kaybeder. Sıralayıcı 0,24 ve üzeri puan alan en çok beş adayı tutar. Vikipedi cümleleri için uzunluk aralığı 31-549 karakterdir.
++ İlgisiz kaynak nasıl eşiği geçti?
+“Türkiye Çin’den salatalık ithal etmiyor” sorgusunda beş farklı önek kalır. “Türkiye’nin başkenti Ankara’dır.” cümlesinde üç önek vardır. Ortak tek önek Türkiye’den gelir. Benzerlik 1 / karekök(5 x 3) = 0,2582 olur. Bu değer 0,24 sınırını geçer. Ticaret ve başkent konuları arasında anlam bağı kurmadan aday seçilmiş olur.
++ Sinyalleri ayırmak
+Arama çağrısının hatasız dönmesi, bir adayın eşikten geçmesi ve adayın iddiayı gerçekten açıklaması üç farklı olaydır. Mevcut sürümde hata olunca yerel kaynaklarla devam edilir. Bu yüzden notlar alanı dolu bir satırda kaynaklar alanı da dolu olabilir. Bir sonraki sürümde her aşama ayrı sayılmalıdır.
+---
+## 11   Metinsel çıkarım ve açıklama üretimi
+NLI, bir öncül metinden bir iddianın çıkarılıp çıkarılamayacağını sınıflandırır. MoritzLaurer/mDeBERTa-v3-base-mnli-xnli modeline ilk girdi olarak kaynak cümlesini, ikinci girdi olarak iddiayı veriyoruz. Destek, nötr ve çelişki ayrı sınıflardır. Nötr sonuçta kaynak iddiayı karara bağlamaz.
++ V4 nli_model  /  model yüklendikten sonraki bölüm
+>names = [model.config.id2label[i].lower() for i in range(3)]
+>order = [names.index(x) for x in
+>         ["entailment", "neutral", "contradiction"]]
+>@torch.inference_mode()
+>def infer(docs, q):
+>    x = tok([d[1] for d in docs], [q] * len(docs),
+>            padding=True, truncation=True, max_length=512,
+>            return_tensors="pt").to(device)
+>    return model(**x).logits.softmax(1)[:,order].cpu().tolist()
+V4 sütun sırasını model yapılandırmasından çıkarır. Tekli V3 defteri sırayı yazdırır ve çıktıyı doğrudan kullanır. Model değişirse sınıf sırasını doğrulamak önemlidir.
++ Karar nasıl birleşiyor?
+Her adayda destek veya çelişki skorunun en az 0,90 olması aranır. İddiadaki rakam dizilerinin tamamı kaynakta bulunmuyorsa o adayın oyu atlanır. Bu koruma, farklı sayıyla açıkça çelişen bir cümleyi de kaçırabilir. Tek yönde oy varsa o yön seçilir. İki yönde oy çıkarsa ya da hiç oy yoksa sonuç Doğrulanamadı olur. Eşik deneysel olarak seçilmiştir.
++ Qwen’in görevi
+Kanit_V3.ipynb içindeki Qwen/Qwen2.5-1.5B-Instruct karardan sonra açıklama üretir. Girdi, iddia, karar ve numaralı kaynakların JSON temsilidir. do_sample=False, max_new_tokens=140 kullanılır. Üretilen metin kararı değiştirmez. İlk gösterimde dil hatası ve kaynakta bulunmayan nedensellik görüldü. V4 toplu testinde Qwen çağrılmaz. Açıklama kalitesi ayrıca ölçülmelidir.
+---
+## 12   Canlı deneyin hata incelemesi
+V4, hazır kurallara giren örnekleri eledi. Testten her gruba en çok bir iddia düşecek şekilde 50 doğru ve 50 yanlış etiketli girdi seçti. Bu dengeli alt küme aynı testin parçasıdır. 1.543 iddiaya eklenerek toplam örnek sayısı artırılamaz.
+|Arama|Aday|Girdi|Karar|Kararsız
+|Hata|Yok|69|0|69
+|Hata|Yerel|1|0|1
+|Hata yok|Yok|25|0|25
+|Hata yok|Yerel|1|1|0
+|Hata yok|Vikipedi|4|1|3
+|Toplam|Tümü|100|2|98
+Dış kaynak adayı oranı 4/100’dür. Hata kaydı olmayan 30 arama içinde oran 4/30 = %13,33 olur. Toplam altı satırda kaynak vardı. Bunların ikisinde yalnız yerel özet vardı. Dört girdide aday bulunmasına rağmen karar verilememesi ile 94 satırda hiç aday olmaması ayrı sorunlardır.
++ Neden 1,0 yanıltıcı?
+Karar verilenlerde doğruluk 2/2, kapsam 2/100’dür. Birinci iddia Çin Seddi’nin bir bölümünün yıkılması hakkındaydı. Kaynakta yıkılan varlık Doğu Göktürk Kağanlığı idi. İkinci iddia salatalık ithalatıyla ilgiliydi. Seçilen kaynak başkent hakkındaydı. Her iki kararın referansla uyuşması, gerekçenin geçerli olduğunu göstermedi. Manuel etiketli deney satırı sayısı sıfırdır.
++ Aynı 100 iddiada sınıflandırıcılar
+Naive Bayes 55, SVM 63, BERTurk 68 etiketi doğru tahmin etti. BERTurk 50 doğru iddianın 19’unu ve 50 yanlış iddianın 49’unu buldu. Denge değiştiği için bu alt kümenin %68 doğruluğunu tam testin %92,87 doğruluğuyla doğrudan karşılaştırmayın.
+70 hatanın tam nedeni kaydedilmedi. Hugging Face uyarısı model indirme kimlik doğrulamasıyla ilgilidir. Ağırlıklar başarıyla yüklendi. Bu uyarı Vikipedi sorgularının neden başarısız olduğunu açıklamaz.
+---
+## 13   Colab uygulama kılavuzu
++ A. Mevcut deneyi tekrarlama
+1. Haber/FACTurk_V4.ipynb dosyasını Colab’a yükleyin. GPU çalışma zamanı seçin. İlk kod hücresinde drive_kullan=True ve n=100 ayarlarını kontrol edin. canli_arama=False ile başlamak metin deneyini dış arama yapmadan sınar.
+2. Drive bağlantısını yalnızca güvendiğiniz defter için açın. V4 önce MyDrive/FACTurk_v2/facturk.csv dosyasını arar. Bulamazsa /content/facturk.csv veya otomatik Hugging Face indirmesini kullanır. Sürüm değişirse veri kimliğini karşılaştırın.
+3. Hücreleri sırayla çalıştırın. Sınıf sayılarını sayfa 4 ile karşılaştırın. BERTurk alanı Tamamlandı olmalıdır. Hatalı veya eksik kayıtta NB ve SVM dosyaları yine oluşturulabilir. ZIP’in bulunması tüm aşamaların geçtiğini garanti etmez.
+4. Yalnız paylaşılabilir metinlerde canlı aramayı açın. Son hücredeki sonuclar.zip arşivini indirin. Temel, metin ve adaylar adlı ara arşivler kısmi kayıtlardır. Canlı sonuçlar kaynaklar değiştiğinde birebir tekrarlanmayabilir.
++ B. Drive kaydı başka ekip üyesindeyse
+Kendi hesabında modeli olmayan kişi sonuçları incelemek için arşivi kullanabilir. Tam çıkarımı tekrarlamak için aynı veri ve model klasörüne erişim gerekir. Drive klasörünün konumu farklıysa base değişkenini değiştirin. Aynı model dosyalarını iki kişi eşzamanlı güncellemesin.
++ C. Yeniden eğitim gerekiyorsa
+V2.1 defterini T4 üzerinde çalıştırın. Önce özgün kayıtları koruyun ve yeni deney için farklı bir klasör kullanın. V4 okuma yolunu aynı klasöre yönlendirin. Oturum kesilirse en son tamamlanan turdan devam edin. Ağırlık ve belirteç dosyalarını tek tek ayırmadan klasörün tamamını saklayın.
++ D. Yerel kontrol
+Haber dizininde Python 3.10 veya üstüyle aşağıdaki komutları ayrı ayrı kullanın. Son komut yerel sunucuyu kısa süre başlatıp HTTP ve sahte kaynak testlerini yapar.
+>python test_haber.py
+>python deney.py
+>python Kanit/testler.py
+---
+## 14   ZIP dosyasını okuyup sonuçları denetleme
+V4_qc_91fui_sonuclar.zip arşivindeki deney.json ortamı, veri kimliğini, seçilen turu ve C değerini kaydeder. veri.csv sınıf dağılımıdır. turlar.csv beş eğitim turunu taşır. metrikler.csv özet skorları, model adını taşıyan JSON dosyaları sınıf bazında ölçümleri içerir.
+tahminler.csv girdi, referans, modellerin tahminleri ve BERTurk skorunu saklar. hatalar.csv öğrenen modellerden en az birinin yanıldığı satırlardır. alt_kume.csv seçilen 100 iddiayı, canli.csv kaynak ve kararları, canli.json özeti içerir. inceleme.csv insan değerlendirmesi için boş şablondur.
++ Python  /  ZIP ile aynı dizinde çalışan bağımsız kontrol
+>from zipfile import ZipFile
+>from collections import Counter
+>import csv, io
+>with ZipFile("V4_qc_91fui_sonuclar.zip") as z:
+>    def rows(name):
+>        text = z.read(name + ".csv").decode("utf-8-sig")
+>        return list(csv.DictReader(io.StringIO(text)))
+>    t, live = rows("tahminler"), rows("canli")
+>assert len(t) == 1543 and len(live) == 100
+>print(Counter(r["gercek"] + r["BERTurk"] for r in t))
+>print(sum(bool(r["notlar"]) for r in live))
+>print(sum(r["tahmin"] != "" for r in live))
+Beklenen sayımlar 00 için 1.406, 01 için 63, 10 için 47, 11 için 27’dir. Son iki satır 70 ve 2 üretir.
++ İlave inceleme  /  aynı başarı sayısı aynı tahminler demek mi?
+SVM ve BERTurk doğru etiketli 74 iddianın 19’unu birlikte buldu. Yalnız SVM sekiz, yalnız BERTurk sekiz örneği yakaladı. İkisi de 39’unu kaçırdı. Yanlış etiketli 21 örneğe iki model de doğru dedi. Hata incelemesine ortak hatalarla başlayabiliriz.
+Kayıtlı skorlarla 0,50 eşiğini sonradan denediğimizde FP 53, TP 27 oldu. Bu bir keşif gözlemidir. Resmî sonuçta doğrulamadan gelen 0,05 eşiği korunur. Teste bakarak yeni eşik seçilmez.
+---
+## 15   V5 önerisi  /  arama ve kanıt kalitesi
++ Öncelik 1. Hatanın nerede oluştuğunu ölçmek
+Önce küçük bir geliştirme grubunda arama yanıtlarını kaydedelim. Zaman aşımı, HTTP durumu, servis hata kodu, geçerli boş sonuç ve sıralama sonrası sıfır aday ayrı alanlar olsun. V4’teki 70 hatanın hangi türden olduğunu geriye dönük belirleyemeyiz.
++ Önerilen Python örneği  /  henüz V4 içinde yok
+>from urllib.error import HTTPError, URLError
+>from time import perf_counter
+>def inspect_search(q, search_fn):
+>    start = perf_counter()
+>    docs, status = [], "ok"
+>    try:
+>        docs = search_fn(q)
+>        if not docs:
+>            status = "empty"
+>    except HTTPError as e:
+>        status = f"http_{e.code}"
+>    except (TimeoutError, URLError) as e:
+>        status = type(e).__name__
+>    except (ValueError, KeyError) as e:
+>        status = "response_" + type(e).__name__
+>    return docs, status, perf_counter() - start
+Bu sarmalayıcı search fonksiyonu hatayı yutmadan önce uygulanır. Servisin JSON hata kodunu ayırmak için search içindeki genel ValueError da değiştirilmelidir. Geçici hatalarda sınırlı yeniden deneme, bekleme ve aynı sorguya önbellek ekleyelim. Başarısız sorguları başarılı boş sonuçlarla birleştirmeyelim.
++ Öncelik 2. İlgisiz adayı elemek
+İddiadaki özne, eylem, nesne, tarih ve miktarları inceleyelim. Yalnız ülke adı ortaksa kaynağı otomatik kabul etmeyelim. İlk karşılaştırmada mevcut önek puanlamasıyla sözcük tabanlı BM25 sıralamasını aynı aday havuzunda sınayalım. Daha sonra anlamsal yeniden sıralamanın ek katkısını ayrı ölçelim.
++ Öncelik 3. Gerekçeli karar
+İlgili aday bulunmadığında sistem kararsız kalsın. Her kararın yanında kararı tetikleyen cümle, URL, tarih ve üç NLI skoru tutulsun. Qwen açıklaması yalnız seçilen cümleyi kullansın. Başarıyı artırmak için eşiği körlemesine düşürmeyelim.
+---
+## 16   V5 önerisi  /  insan denetimi ve deney protokolü
++ Kısa vadede uygulanabilir iş planı
+Mevcut 100 kaydı hata inceleme grubu olarak kullanalım. Önce tek bir örnek üzerinde etiketleme kuralını birlikte deneyelim. Sonra 10 doğru ve 10 yanlış etiketten oluşan bir pilot grup seçelim. Kaynak arayan kişi model tahminini görmeden çalışsın. İkinci kişi cümleyi ve tarihi kontrol etsin. Uyuşmazlıkları gerekçesiyle kaydedelim.
++ Mevcut V4 inceleme.csv sözleşmesi
+id ve iddia alanlarını aynen koruyun. kanit alanına tek bir açık kaynak cümlesi, url alanına tam bağlantı, tarih alanına YYYY-MM-DD biçiminde tarih girin. etiket=1 iddia destekleniyor, etiket=0 iddia çürütülüyor anlamındadır. Kaynağın hangi tarihteki durumu anlattığını ayrıca kontrol edin.
+Kaynak yetersizse 0 yazmayın. kanit alanını boş bırakıp nedeni ayrı bir kayıt dosyasında saklayın. V4 boş kanıtları atlar. İki değerlendiricinin kimliği, uyuşmazlık ve çözülemeyen satırlar için V5 şeması genişletilmelidir. Yalnız çözülen örneklerin puanını verirken dışarıda kalanların sayısını da gösterin.
++ Manuel deneyi çalıştırma
+Doldurulan CSV’yi /content/inceleme.csv adıyla yükleyin. Aynı veri, n ve örnek seçimiyle son iki kod hücresini çalıştırın. Canlı sorgu istenmiyorsa önce ayrı bir hücrede canli_arama=False ayarlayın. Önceki ZIP’i saklayın. V4 son değerlendirmeyi yenilerken eski manuel ve canlı çıktıları temizler.
++ Hangi deney hangi soruyu yanıtlar?
+A. Sabit, insan onaylı kanıtla yalnız NLI sınanır. B. Arama sisteminin ilk beş adayında en az bir ilgili cümle bulunma oranı ölçülür. C. Uçtan uca sistemde kapsam, verilen kararlardaki doğruluk ve geçerli kanıtla desteklenen doğru kararların tüm girdilere oranı birlikte verilir.
+Yeni ayarları geliştirme grubunda seçelim. Son değerlendirme için daha önce incelenmemiş ve eğitimle çakışmayan gruplar ayıralım. Bu mümkün olmazsa yeni sonuçları keşif amaçlı sunalım. İnsan onayı ve yeni sonuçlar tamamlanmadan bildiride V5 başarısı ilan edilmemelidir.
+---
+## 17   Görev dağılımı, takvim ve sunum
++ Ekip büyüklüğüne göre öneri
+A veri ve tekrarlanabilirlik sorumlusu olarak arşiv, veri kimliği ve tablo toplamlarını kontrol eder. B model ve ölçüm sorumlusu olarak V2 kaydını, hata tablolarını ve eşik seçimini açıklar. C kaynak incelemesini ve arama günlüğünü yürütür. D bildiriyi, şekilleri ve teslim kontrolünü yönetir.
+İki kişide A ile B, C ile D birleştirilebilir. Üç kişide D ortak görev olabilir. Kaynak doğrulamasında ilk incelemeyi yapan kişinin kararını başka bir üye kontrol etsin. Bunlar görev önerileridir. İsimler henüz belirlenmedi.
++ 31 Aralık’a kadar önerilen sıra
+21-23 Aralık. V4 arşivini ve kodu yedekleyin. Her üye sayfa 14’teki kontrolü çalıştırsın. Ortak hatalarla iki ilgisiz gerekçeyi birlikte inceleyin.
+24-26 Aralık. Arama günlüğünü ekleyin. İnsan incelemesi için 20 örneklik pilotu tamamlayın. Tarihi veya yeterli kaynağı eksik satırları ayırın.
+27-28 Aralık. Aynı aday havuzunda sıralayıcıları karşılaştırın. Yeni bağımsız test mümkünse bir kez uygulayın. Aksi halde V4 sonuçlarını ana bulgu olarak tutun.
+29-30 Aralık. Grup üyelerinin adlarını, üniversite ve bölüm bilgilerini doğrulayın. Bildirinin son PDF’sini başka bir bilgisayarda açın. Tablo toplamları, Türkçe karakterler, kaynakça ve sayfa taşmalarını kontrol edin.
+31 Aralık. Ders duyurusuna uygun bilimsel bildiriyi Google Classroom’a yükleyin ve teslim durumunu kontrol edin. Teknik rehber ekipte kalabilir. Hesap bilgileri ve model ağırlıklarını bildiriye eklemeyin.
++ Sunumda üç kısa yanıt
+Neden BERTurk? Makro F1 bakımından en iyi sonucu verdi. SVM ile aynı sayıda doğru etiketli iddiayı yakalarken yanlış alarm sayısını 122’den 63’e indirdi.
+Neden daha fazla eğitim yapmadık? Son turda eğitim kaybı düştü ama doğrulama F1 geriledi. Canlı deneyde kaynak erişimi ve ilgililik ayrıca sorunluydu.
+Ne teslim ediyoruz? Tekrarlanabilir bir sınıflandırma karşılaştırmasını, kaynak temelli prototipi ve sınırlarını açıklayan bilimsel bildiriyi. Otomatik doğrulamanın güvenilirliği henüz gösterilmedi.
+---
+## 18   Kaynaklar ve yeniden üretim kaydı
++ Ekip hangi iddiayı nereden denetleyebilir?
+Veri seti ve sütun tanımları için FACTurk veri sayfası
+https://huggingface.co/datasets/ealtuncu/FACTurk
+Türkçe dil modeli için DBMDZ temel model kaydı
+https://huggingface.co/dbmdz/bert-base-turkish-cased
+Üç sınıflı çıkarım modelinin kimliği ve model kartı
+https://huggingface.co/MoritzLaurer/mDeBERTa-v3-base-mnli-xnli
+Tekli gösterimdeki açıklama modelinin kaydı
+https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct
+Yerel bilgi özetleri için projeye yazılan kaynak adresleri
+https://www.icisleri.gov.tr/valilikler
+https://cdn.tbmm.gov.tr/TbmmWeb/Anayasa/anayasa_2018.pdf
+Arama uç noktası ve çalışma ortamı
+https://tr.wikipedia.org/w/api.php
+https://colab.research.google.com/
++ Deney parmak izi
+Arşivdeki deney.json dosyasında kayıtlı veri kimliği aşağıdadır. Bu değer dosya adını veya model ağırlıklarını doğrulamaz. Bölünmüş veri eşleşmesini kontrol eder.
+>1f5e14a26d64ec75a97632c36d00994de433d1439e45fd3496b55e10685d541e
+V4 çalışmasının UTC kayıt zamanı 21 Aralık 2026, 20.18.34’tür. Özgün ZIP’i değiştirmeden saklayın. Yeniden çalıştırmada yeni dosya adı kullanın. Ortam sürümlerini, veri kimliğini, seçilen turu, eşiği ve hata sayılarını birlikte karşılaştırın.
++ Kaynak sınırı
+Model bağlantıları temel ağırlıkları tanımlar. Bu rehberde bildirilen ölçümler ekip arşivinden hesaplandı. İlk V3 örneği ekip tarafından paylaşılan Colab çıktısına, kural testi deney.csv dosyasına dayanır. V5 önerilerinin sonuçları henüz yoktur.
+

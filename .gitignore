@@ -1,0 +1,11 @@
+edge-print/
+__pycache__/
+*.py[cod]
+*.zip
+.venv/
+.env
+facturk.csv
+model.json
+sonuclar.json
+kaynak.txt
+.ipynb_checkpoints/

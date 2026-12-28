@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="tr"><meta charset="utf-8">
+<title>FACTurk üzerinde Türkçe iddia sınıflandırması</title>
+<style>
+body{background:white;color:black;font:12pt/1.45 "Times New Roman",serif;margin:0}
+main{max-width:160mm;margin:2em auto;padding:0 5%}
+h1{text-align:center;font-size:16pt;line-height:1.25}
+main+main{break-before:page}h1+h3{text-align:center}
+h2{font-size:13pt;margin:1.3em 0 .4em}
+h3{font-size:11pt;margin:1em 0 .4em}
+p{margin:.5em 0;orphans:3;widows:3}
+a{color:inherit;overflow-wrap:anywhere}
+table{border-collapse:collapse;width:100%;font-size:11pt;border-block:1pt solid}
+td,th{text-align:left;vertical-align:top;padding:4pt}
+th{border-bottom:.5pt solid}
+td:first-child{width:28%}
+blockquote{margin:.5em 2em;font-style:italic}
+@page{size:A4;margin:25mm}
+@media print{main{padding:0;margin:0;max-width:none}h1,h2,h3,p:has(strong:only-child){break-after:avoid}tr,blockquote{break-inside:avoid}a:after{content:" (" attr(href) ")"}}
+</style>
+<main>
+<h1>FACTurk Üzerinde Türkçe İddia Sınıflandırması</h1>
+<h3>Sınıf dengesizliği ve kanıt seçiminin sonuçlara etkisi</h3>
+<h2>Öz</h2>
+<p>Bu çalışmada Türkçe iddiaların doğrulama etiketlerini tahmin eden üç yöntemi, her girdiye çoğunluk etiketini veren bir temel yöntemle karşılaştırdık. FACTurk test kümesindeki 1.543 iddianın yalnızca 74’ü doğru etiketliydi. Bütün iddiaları yanlış sayan yöntem %95,20 doğruluğa ulaştı. BERTurk, %92,87 doğrulukla daha az örneği doğru sınıflandırmasına rağmen iki sınıfa eşit ağırlık veren makro F1 ölçütünde en yüksek puanı aldı (%64,58). Ayrı bir deneyde, kaynak araması kullanan Kanıt V3 sistemi 100 iddiadan ikisinde karar verdi. İki karar da referans etiketiyle eşleşti ancak seçilen cümleler kararları gerekçelendirmedi.</p>
+<p>Anahtar kelimeler — Türkçe doğal dil işleme, iddia sınıflandırması, sınıf dengesizliği, kanıt seçimi</p>
+<h2>Abstract</h2>
+<p>We compared three text classifiers with a majority baseline on 1,543 Turkish claims from FACTurk. Only 74 claims were labelled true. The baseline achieved 95.20% accuracy without detecting any true claims. BERTurk achieved the highest macro F1 (64.58%) and identified 27 true claims. In a separate retrieval experiment, Kanıt V3 issued two verdicts on 100 claims. Both matched the reference labels, yet neither retrieved sentence justified the verdict. These findings highlight the importance of reporting class-specific errors, coverage and evidence relevance.</p>
+<h2>1. Giriş</h2>
+<p>Doğrulama kuruluşlarının incelediği iddialar, günlük haber akışından rastgele seçilmiş bir örneklem oluşturmaz. Bu nedenle FACTurk [1] içindeki etiket dağılımından bütün haberlerin güvenilirliği hakkında çıkarım yapılamaz. Çalışmanın ilk sorusu, çoğunluğu yanlış etiketli bir veri kümesinde hangi yöntemin doğru etiketli iddiaları daha az hatayla ayırt ettiğidir.</p>
+<p>İkinci soru, otomatik bir kararın hangi bilgiye dayandığıdır. Bir tahmin referans etiketiyle eşleşse bile seçilen cümle başka bir olaydan söz edebilir. Bu olasılığı incelemek için metin sınıflandırma deneyinden ayrı olarak kaynak arama ve çıkarım aşamalarını değerlendirdik.</p>
+</main>
+<main>
+<h2>2. Veri ve yöntem</h2>
+<p>FACTurk veri kümesindeki 15.766 ham kayıttan boş metinleri ve ikili etikete dönüştürülemeyen kayıtları eledik. Bağlantıları kaldırıp harfleri ve boşlukları standartlaştırdıktan sonra aynı metnin tekrarlarını birleştirdik. Çelişkili etiket taşıyan aynı metinleri dışarıda bıraktık. Sonuçta 10.362 benzersiz iddia kaldı.</p>
+<p>Ortak claim_id_lowconf değeriyle bağlanan kayıtları aynı bölümde tuttuk. Grupları 42 rastgelelik tohumuyla karıştırarak yaklaşık %70 eğitim, %15 doğrulama ve %15 test olarak ayırdık. Grup büyüklükleri değiştiği için kayıtların oranları küçük farklılıklar gösterdi.</p>
+<h3>Tablo 1. Veri bölümleri ve iddia başına ortalama kelime sayısı</h3>
+<table>
+<tr><th>Bölüm</th><th>Yanlış</th><th>Doğru</th><th>Sayı</th><th>Kelime</th></tr>
+<tr><td>Eğitim</td><td>6.840</td><td>441</td><td>7.281</td><td>11,89</td></tr>
+<tr><td>Doğrulama</td><td>1.448</td><td>90</td><td>1.538</td><td>11,86</td></tr>
+<tr><td>Test</td><td>1.469</td><td>74</td><td>1.543</td><td>11,84</td></tr>
+<tr><td>Toplam</td><td>9.757</td><td>605</td><td>10.362</td><td>11,88</td></tr>
+</table>
+<h2>2.1. Metin sınıflandırıcıları</h2>
+<p>Temel yöntem her girdiye eğitimde en sık görülen yanlış etiketini verdi. Naive Bayes için eşit sınıf öncülleri ve kelime sayılarına bir ekleyen Laplace düzeltmesi kullandık. Bilinmeyen sözcükleri yok saydık. Eşit puanları yanlış sınıfına atadık.</p>
+<p>Doğrusal destek vektör makinesinde (SVM) tek sözcükleri ve ardışık sözcük çiftlerini TF-IDF ile temsil ettik. En az iki belgede görülen terimleri tuttuk ve sınıf ağırlıklarını dengeledik. C değerlerini 0,1, 1 ve 10 olarak sınadık. Doğrulamada en yüksek makro F1 puanını (%56,00) veren 0,1 değerini seçtik.</p>
+<p>BERTurk V2 [2] eğitiminde en uzun girdi 96 belirteç, grup büyüklüğü 8 ve AdamW öğrenme oranı 0,00002 idi. Sınıf sıklığıyla ters orantılı örnekleme uygulandı. V4, aynı veri kimliğine sahip beş kayıt arasından doğrulama makro F1 puanı en yüksek turu yükledi. Test sonuçları önceki çalışmalarda da görüldüğü için karşılaştırma keşif amaçlıdır.</p>
+</main>
+<main>
+<h2>3. Ortak test kümesindeki sonuçlar</h2>
+<p>Doğruluk, doğru tahminlerin tüm örneklere oranıdır. Kesinlik, bir sınıfa atanan örneklerin ne kadarının o sınıfa ait olduğunu, duyarlılık ise o sınıftaki örneklerin ne kadarının bulunduğunu gösterir. F1 bu iki ölçünün harmonik ortalamasıdır. Her sınıfın F1 değerini ayrı hesaplayıp eşit ağırlıkla ortaladık.</p>
+<h3>Tablo 2. Test sonuçları (%). Son üç sütun iki sınıfın makro ortalamasıdır.</h3>
+<table>
+<tr><th>Yöntem</th><th>Doğruluk</th><th>Kesinlik</th><th>Duyarlılık</th><th>F1</th></tr>
+<tr><td>Çoğunluk</td><td>95,20</td><td>47,60</td><td>50,00</td><td>48,77</td></tr>
+<tr><td>Naive Bayes</td><td>93,26</td><td>56,49</td><td>54,11</td><td>54,91</td></tr>
+<tr><td>SVM</td><td>89,05</td><td>57,37</td><td>64,09</td><td>59,16</td></tr>
+<tr><td>BERTurk V2</td><td>92,87</td><td>63,38</td><td>66,10</td><td>64,58</td></tr>
+</table>
+<h3>Tablo 3. Karışıklık matrisi sayıları. İlk harf gerçek, ikinci harf tahmin edilen etikettir.</h3>
+<table>
+<tr><th>Yöntem</th><th>Y / Y</th><th>Y / D</th><th>D / Y</th><th>D / D</th></tr>
+<tr><td>Çoğunluk</td><td>1.469</td><td>0</td><td>74</td><td>0</td></tr>
+<tr><td>Naive Bayes</td><td>1.431</td><td>38</td><td>66</td><td>8</td></tr>
+<tr><td>SVM</td><td>1.347</td><td>122</td><td>47</td><td>27</td></tr>
+<tr><td>BERTurk V2</td><td>1.406</td><td>63</td><td>47</td><td>27</td></tr>
+</table>
+<p>Y yanlış, D doğru etiketini gösterir. SVM ve BERTurk, doğru etiketli 74 iddianın 27’sini buldu. BERTurk yanlış etiketli iddiaları 63 kez doğru sayarken SVM bu hatayı 122 kez yaptı. Böylece doğru sınıfının F1 puanı SVM’de %24,22 iken BERTurk’te %32,93 oldu. BERTurk’ün doğru dediği 90 iddianın yalnızca 27’si gerçekten bu etiketi taşıyordu. Bu sınıfta kesinlik %30,00 ve duyarlılık %36,49 düzeyinde kaldı.</p>
+<h3>Şekil 1. Makro F1 puanları (%)</h3>
+<div class="bar"><span style="display:inline-block;width:24%">Çoğunluk</span><i style="display:inline-block;background:black;height:8px;width:29.262%"></i> 48,77</div>
+<div class="bar"><span style="display:inline-block;width:24%">Naive Bayes</span><i style="display:inline-block;background:black;height:8px;width:32.946%"></i> 54,91</div>
+<div class="bar"><span style="display:inline-block;width:24%">SVM</span><i style="display:inline-block;background:black;height:8px;width:35.495999999999995%"></i> 59,16</div>
+<div class="bar"><span style="display:inline-block;width:24%">BERTurk V2</span><i style="display:inline-block;background:black;height:8px;width:38.748%"></i> 64,58</div>
+<p>Tesla T4 kullanılan Colab oturumunda toplu tahmin süresi iddia başına Naive Bayes için 0,11 ms, SVM için 0,55 ms ve BERTurk için 3,13 ms olarak ölçüldü. Eğitim ve model yükleme süreleri bu değerlere dahil değildir.</p>
+</main>
+<main>
+<h2>4. Eğitim süreci ve karar eşiği</h2>
+<p>Her turda doğrulama kümesinde 0,01 ile 0,99 arasındaki karar eşiklerini 0,01 adımlarla taradık. Doğru sınıfına verilen skor seçilen eşiğe eşit veya yüksekse tahmini doğru olarak kaydettik. Bu eşik, iddianın gerçek olma olasılığını ifade etmez.</p>
+<h3>Tablo 4. BERTurk V2 kayıtlarında kayıplar ve doğrulama makro F1 puanları</h3>
+<table>
+<tr><th>Tur</th><th>Eğitim</th><th>Doğrulama</th><th>F1 (%)</th><th>Eşik</th></tr>
+<tr><td>1</td><td>0,3529</td><td>0,5174</td><td>64,67</td><td>0,99</td></tr>
+<tr><td>2</td><td>0,1018</td><td>1,0125</td><td>61,38</td><td>0,98</td></tr>
+<tr><td>3</td><td>0,0585</td><td>0,5583</td><td>66,32</td><td>0,32</td></tr>
+<tr><td>4</td><td>0,0322</td><td>0,6453</td><td>66,79</td><td>0,05</td></tr>
+<tr><td>5</td><td>0,0308</td><td>0,6536</td><td>65,05</td><td>0,07</td></tr>
+</table>
+<h3>Şekil 2. Doğrulama makro F1 puanının turlara göre değişimi (%)</h3>
+<div class="bar"><span style="display:inline-block;width:24%">Tur 1</span><i style="display:inline-block;background:black;height:8px;width:38.802%"></i> 64,67</div>
+<div class="bar"><span style="display:inline-block;width:24%">Tur 2</span><i style="display:inline-block;background:black;height:8px;width:36.828%"></i> 61,38</div>
+<div class="bar"><span style="display:inline-block;width:24%">Tur 3</span><i style="display:inline-block;background:black;height:8px;width:39.791999999999994%"></i> 66,32</div>
+<div class="bar"><span style="display:inline-block;width:24%">Tur 4</span><i style="display:inline-block;background:black;height:8px;width:40.074000000000005%"></i> 66,79</div>
+<div class="bar"><span style="display:inline-block;width:24%">Tur 5</span><i style="display:inline-block;background:black;height:8px;width:39.029999999999994%"></i> 65,05</div>
+<p>Dördüncü turdan beşinciye geçişte eğitim kaybı azaldı fakat doğrulama makro F1 puanı 1,74 yüzde puan düştü. Bu yüzden dördüncü turu seçtik. Eşiğin turlar arasında büyük ölçüde değişmesi, yeni bir veri kümesinde aynı eşikle benzer sonuç alınacağını varsaymayı güçleştirir.</p>
+<h2>5. Kanıt V3 deneyinin tasarımı</h2>
+<p>Ön çalışmada il sayısı ve başkent hakkında sekiz iddiayı üçer biçimde yazarak yerel kuralları sınadık. Sistem 24 girdiden 16’sında beklenen kararı verdi. Üçüncü anlatım biçimindeki sekiz girdinin tamamında kararsız kaldı. Bu kontrollü örnekleri canlı deneyin dışında tuttuk.</p>
+<p>Canlı deney için doğrudan kurallarla eşleşmeyen 100 farklı test grubundan birer iddia seçtik. Örneklerin 50’si doğru, 50’si yanlış etiketliydi. Algoritma Türkçe Vikipedi’den en fazla dört sayfanın girişini aradı. Yerel özetlerle birlikte sözcüklerin ilk beş karakterindeki örtüşmeye göre en fazla beş aday cümle seçti.</p>
+</main>
+<main>
+<h2>6. Canlı arama ve kanıt kalitesi</h2>
+<p>mDeBERTa [3] her aday cümleyi iddiayla karşılaştırdı. Destek veya çelişki skoru en az 0,90 olan ve sayısal tutarlılık denetimini geçen sonuçlar dikkate alındı. Yeterli sinyal yoksa ya da sonuçlar çatışıyorsa sistem karar vermedi.</p>
+<h3>Tablo 5. Arama kaydı ve seçilen kaynak türüne göre karar sayıları</h3>
+<table>
+<tr><th>Arama durumu</th><th>Aday türü</th><th>İddia</th><th>Karar</th><th>Kararsız</th></tr>
+<tr><td>Hata</td><td>Yok</td><td>69</td><td>0</td><td>69</td></tr>
+<tr><td>Hata</td><td>Yerel</td><td>1</td><td>0</td><td>1</td></tr>
+<tr><td>Hata yok</td><td>Yok</td><td>25</td><td>0</td><td>25</td></tr>
+<tr><td>Hata yok</td><td>Yerel</td><td>1</td><td>1</td><td>0</td></tr>
+<tr><td>Hata yok</td><td>Vikipedi</td><td>4</td><td>1</td><td>3</td></tr>
+<tr><td>Toplam</td><td></td><td>100</td><td>2</td><td>98</td></tr>
+</table>
+<p>Arama hatası kaydedilen 70 istekte hata türü saklanmadığından nedenini belirleyemedik. Hata kaydı olmayan 30 isteğin dördünde dış kaynak adayı seçildi. Vikipedi adayı bulunması cümlenin kanıt niteliğinde olduğunu göstermedi.</p>
+<p>İlk kararda sistem Çin Seddi’nin bir bölümünün yıkıldığı iddiasını destekledi. Seçtiği tarihsel metinde yıkılan yapı Doğu Göktürk Kağanlığı idi. Çin Seddi metinde bir yer tarifinde geçiyordu. İkinci kararda Türkiye’nin Çin’den salatalık ithal etmediği iddiasıyla çeliştiği düşünülen cümle yalnızca Türkiye’nin başkentini bildiriyordu. İki karar da etiketle eşleşti ancak metinler bu çıkarımları desteklemedi.</p>
+<h2>7. Sonuç</h2>
+<p>Metin modelleri arasında BERTurk en yüksek makro F1 puanını aldı. Doğru etiketli 47 iddiayı kaçırması önemli bir sınırlılıktır. Kanıt V3’te %2 karar kapsamı ve ilgisiz kaynaklar nedeniyle iki eşleşmeden genel başarı oranı çıkarılamaz. Öncelik arama hatalarını ayrıntılı kaydetmek ve kaynakların ilgililiğini bağımsız incelemeyle ölçmektir.</p>
+<h2>Kaynakça</h2>
+<p>[1] E. Altuncu. FACTurk. Hugging Face, ealtuncu/FACTurk, 2026.</p>
+<p>[2] DBMDZ. BERTurk. Hugging Face, dbmdz/bert-base-turkish-cased.</p>
+<p>[3] M. Laurer. Hugging Face, MoritzLaurer/mDeBERTa-v3-base-mnli-xnli.</p>
+</main>

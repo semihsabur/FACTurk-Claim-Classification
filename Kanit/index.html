@@ -1,0 +1,26 @@
+<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Kanıt · İddia inceleme</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.55 system-ui;background:#f3f4ef;color:#162e33;margin:0}main{max-width:850px;margin:auto;padding:5vh 5%}header{display:flex;justify-content:space-between;border-bottom:1px solid #b7c6c3;padding-bottom:18px;letter-spacing:2px;font-size:13px}h1{font:normal clamp(34px,6vw,58px)/1.05 Georgia;margin-bottom:12px}p,label,footer{color:#476064}form,article{background:white;border:1px solid #dae1de;border-radius:18px;padding:22px;margin:20px 0}textarea{width:100%;font:20px/1.4 system-ui;resize:vertical;border:none;color:inherit;outline-color:#177669}button{cursor:pointer;color:inherit;background:none;border:1px solid #bfd1ce;border-radius:24px;padding:9px 15px;margin:3px;font-weight:600}button:hover{background:#dfebe6}#go{background:#125a51;color:white;padding:13px 22px}section{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}a{color:#076356}footer,label{font-size:14px}h2{margin:0}article{border-left:6px solid #e1aa4b}article[data-state="Destekleniyor"]{border-left-color:#238976}article[data-state="Çelişiyor"]{border-left-color:#c85440}
+</style><main><header><strong>KANIT / TR</strong> YEREL DEMO</header>
+<h1>İddianın kaynağı ne?</h1><p>Tek bir iddia gir. İlgili kaynakları ve metinlerin iddiayla nasıl karşılaştırıldığını incele.</p>
+<form><textarea aria-label="İddia" required minlength="5" maxlength="400" rows="3">Türkiye 81 ilden oluşmaktadır.</textarea>
+<section><label><input type="checkbox"> İddiayı Türkçe Vikipedi’de de ara</label><button id="go">İncele →</button></section></form>
+<div id="examples"></div><div id="answer" aria-live="polite"></div>
+<footer>Yerel sürüm dört resmî kaynak özeti ve sınırlı eşleştirme kuralları kullanır. Arama seçilirse iddia Vikipedi’ye gönderilir. Arama sonuçları tek başına karar oluşturmaz. Sinir ağı karşılaştırması Colab defterindedir.</footer></main>
+<script>
+const q=document.querySelector('textarea'),box=document.querySelector('#answer'),go=document.querySelector('#go')
+function el(parent,tag,text){let node=document.createElement(tag);node.textContent=text;parent.append(node);return node}
+for(let [label,s] of [['İl sayısı','Türkiye 81 ilden oluşmaktadır.'],['Başkent','Türkiye’nin başkenti İstanbul’dur.'],['Yetersiz kanıt','Mars gezegeninde yaşam vardır.']]){
+ el(document.querySelector('#examples'),'button',label).onclick=()=>{q.value=s;document.querySelector('form').requestSubmit()}
+}
+document.querySelector('form').onsubmit=async e=>{
+ e.preventDefault();if(go.disabled)return;go.disabled=true;box.textContent='Kaynaklar taranıyor…'
+ const claim=q.value
+ try{let r=await fetch('/check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q:claim,online:document.querySelector('input').checked})})
+ let data=await r.json();box.replaceChildren();if(data.error){box.textContent=data.error;return}
+ let card=el(box,'article','');card.dataset.state=data.status;el(card,'h2',data.status);el(card,'strong',claim);el(card,'p',data.detail)
+ for(let [name,text,url] of data.sources){el(card,'hr','');el(card,'p',text);let a=el(card,'a',name+' ↗');a.href=url;a.target='_blank';a.rel='noopener noreferrer'}
+ if(data.note)el(card,'p',data.note)
+ }catch{box.textContent='Sunucuya ulaşılamadı. Baslat.cmd dosyasını yeniden aç.'}finally{go.disabled=false}
+}
+</script></html>

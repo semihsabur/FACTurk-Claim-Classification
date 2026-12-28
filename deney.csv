@@ -1,0 +1,25 @@
+﻿Konu;Biçim;İddia;Beklenen;Çıktı
+İl;1;Türkiye 81 ilden oluşmaktadır.;Destekleniyor;Destekleniyor
+İl;1;Türkiye 80 ilden oluşmaktadır.;Çelişiyor;Çelişiyor
+İl;1;Türkiye 82 ilden oluşmaktadır.;Çelişiyor;Çelişiyor
+İl;1;Türkiye 83 ilden oluşmaktadır.;Çelişiyor;Çelişiyor
+İl;2;Türkiye'de 81 il var.;Destekleniyor;Destekleniyor
+İl;2;Türkiye'de 80 il var.;Çelişiyor;Çelişiyor
+İl;2;Türkiye'de 82 il var.;Çelişiyor;Çelişiyor
+İl;2;Türkiye'de 83 il var.;Çelişiyor;Çelişiyor
+İl;3;Türkiye'nin il sayısı 81.;Destekleniyor;Doğrulanamadı
+İl;3;Türkiye'nin il sayısı 80.;Çelişiyor;Doğrulanamadı
+İl;3;Türkiye'nin il sayısı 82.;Çelişiyor;Doğrulanamadı
+İl;3;Türkiye'nin il sayısı 83.;Çelişiyor;Doğrulanamadı
+Başkent;1;Türkiye'nin başkenti Ankara.;Destekleniyor;Destekleniyor
+Başkent;1;Türkiye'nin başkenti İstanbul.;Çelişiyor;Çelişiyor
+Başkent;1;Türkiye'nin başkenti İzmir.;Çelişiyor;Çelişiyor
+Başkent;1;Türkiye'nin başkenti Bursa.;Çelişiyor;Çelişiyor
+Başkent;2;Türkiye Cumhuriyeti'nin başkenti Ankara.;Destekleniyor;Destekleniyor
+Başkent;2;Türkiye Cumhuriyeti'nin başkenti İstanbul.;Çelişiyor;Çelişiyor
+Başkent;2;Türkiye Cumhuriyeti'nin başkenti İzmir.;Çelişiyor;Çelişiyor
+Başkent;2;Türkiye Cumhuriyeti'nin başkenti Bursa.;Çelişiyor;Çelişiyor
+Başkent;3;Ankara Türkiye'nin başkentidir.;Destekleniyor;Doğrulanamadı
+Başkent;3;İstanbul Türkiye'nin başkentidir.;Çelişiyor;Doğrulanamadı
+Başkent;3;İzmir Türkiye'nin başkentidir.;Çelişiyor;Doğrulanamadı
+Başkent;3;Bursa Türkiye'nin başkentidir.;Çelişiyor;Doğrulanamadı
